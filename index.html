@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>אותיות הקסם - משחק למידה</title>
+    <!-- שימוש ב-Tailwind CSS לעיצוב מודרני -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- ספריית קונפטי לחגיגות -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <!-- פונט Assistant מ-Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Assistant', sans-serif;
+            background-color: #f0f9ff;
+            touch-action: manipulation;
+        }
+        /* עיצוב כוכבי התקדמות */
+        .star-slot {
+            font-size: 2.5rem;
+            filter: grayscale(1);
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: inline-block;
+        }
+        .star-active {
+            filter: grayscale(0);
+            transform: scale(1.2) rotate(15deg);
+            text-shadow: 0 0 15px #fbbf24;
+        }
+        /* אנימציות לחיצה */
+        .letter-btn {
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .letter-btn:active {
+            transform: translateY(4px);
+            box-shadow: none !important;
+        }
+        .nav-btn:active {
+            transform: scale(0.9);
+        }
+        .animate-bounce-short {
+            animation: bounce 0.5s ease-in-out 1;
+        }
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center min-h-screen p-4 overflow-x-hidden">
+
+    <!-- מסך פתיחה להכנסת שם המשתמש/ת -->
+    <div id="onboarding-overlay" class="fixed inset-0 z-[100] flex flex-col items-center justify-center p-6 text-center bg-[#f0f9ff]">
+        <div class="bg-white p-8 rounded-[40px] shadow-2xl border-8 border-blue-400 w-full max-w-sm">
+            <h2 class="text-4xl font-black text-blue-600 mb-4">שלום! ✨</h2>
+            <p class="text-xl text-gray-600 mb-6 font-bold">איך קוראים לך?</p>
+            <input type="text" id="name-input" placeholder="הקלידי שם כאן..." 
+                   class="w-full p-4 text-2xl border-4 border-blue-100 rounded-2xl mb-6 text-center focus:border-blue-400 outline-none transition-all">
+            <button onclick="startGame()" class="w-full bg-rose-500 text-white text-2xl font-black py-4 rounded-2xl shadow-[0_6px_0_#be123c] active:translate-y-1 active:shadow-none transition-all">
+                בואי נתחיל! 🚀
+            </button>
+        </div>
+    </div>
+
+    <!-- תוכן האפליקציה הראשי -->
+    <div id="app-content" class="hidden flex flex-col items-center w-full">
+        <!-- כותרת ומד התקדמות -->
+        <div class="w-full max-w-md bg-white rounded-3xl shadow-lg p-4 mb-6 text-center border-b-4 border-blue-200">
+            <h1 class="text-3xl font-extrabold text-blue-600 mb-2">✨ אותיות הקסם ✨</h1>
+            <div id="star-container" class="flex justify-center gap-2 mb-2"></div>
+            <div id="level-badge" class="inline-block bg-yellow-400 text-yellow-900 px-4 py-1 rounded-full font-bold text-sm shadow-sm">
+                שלב 1
+            </div>
+        </div>
+
+        <!-- בחירת מצב: למידה או משחק -->
+        <div class="flex bg-gray-200 p-1 rounded-full mb-6">
+            <button id="btn-learn" onclick="setMode('learn')" class="px-6 py-2 rounded-full font-bold transition-all bg-white text-blue-600 shadow-sm">לומדים</button>
+            <button id="btn-game" onclick="setMode('game')" class="px-6 py-2 rounded-full font-bold transition-all text-gray-600">משחקים</button>
+        </div>
+
+        <!-- אזור התצוגה המרכזי -->
+        <div class="relative w-full max-w-md flex items-center justify-center mb-8">
+            <!-- כפתור דפדוף ימינה -->
+            <button id="prev-btn" onclick="navigateLetter(-1)" class="nav-btn absolute right-[-20px] z-10 bg-white p-4 rounded-full shadow-lg border-2 border-blue-100 text-3xl">
+                ➡️
+            </button>
+
+            <!-- כרטיס האות המרכזית -->
+            <div id="main-card" class="w-full bg-white rounded-[40px] p-8 shadow-xl text-center border-8 border-teal-400 relative">
+                <div id="instruction" class="text-gray-400 font-bold mb-2 h-6 italic text-sm"></div>
+                <div id="big-letter" class="text-[140px] font-black text-rose-500 leading-none mb-4 transition-all">א</div>
+                <div id="hint-container" class="text-4xl font-extrabold text-gray-700 min-h-[50px]">
+                    אריה 🦁
+                </div>
+            </div>
+
+            <!-- כפתור דפדוף שמאלה -->
+            <button id="next-btn" onclick="navigateLetter(1)" class="nav-btn absolute left-[-20px] z-10 bg-white p-4 rounded-full shadow-lg border-2 border-blue-100 text-3xl">
+                ⬅️
+            </button>
+        </div>
+
+        <!-- גריד האותיות (מקלדת) -->
+        <div id="alphabet-grid" class="grid grid-cols-6 gap-3 w-full max-w-lg mb-10 px-2"></div>
+    </div>
+
+    <!-- הודעת הצלחה קופצת -->
+    <div id="toast" class="fixed bottom-10 bg-black/80 text-white px-6 py-3 rounded-full font-bold opacity-0 transition-opacity pointer-events-none z-50">
+        כל הכבוד!
+    </div>
+
+    <script>
+        // נתונים עבור האותיות, המילים והאימוג'ים
+        const lettersData = {
+            'א': { word: 'אריה', emoji: '🦁' }, 'ב': { word: 'בית', emoji: '🏠' }, 'ג': { word: 'גמל', emoji: '🐪' },
+            'ד': { word: 'דוב', emoji: '🧸' }, 'ה': { word: 'היפופוטם', emoji: '🦛' }, 'ו': { word: 'ורד', emoji: '🌹' },
+            'ז': { word: 'זברה', emoji: '🦓' }, 'ח': { word: 'חתול', emoji: '🐱' }, 'ט': { word: 'טלפון', emoji: '☎️' },
+            'י': { word: 'ילד', emoji: '👦' }, 'כ': { word: 'כדור', emoji: '⚽' }, 'ל': { word: 'ליצן', emoji: '🤡' },
+            'מ': { word: 'מטוס', emoji: '✈️' }, 'נ': { word: 'נחש', emoji: '🐍' }, 'ס': { word: 'סוס', emoji: '🐎' },
+            'ע': { word: 'עוגה', emoji: '🎂' }, 'פ': { word: 'פיל', emoji: '🐘' }, 'צ': { word: 'צב', emoji: '🐢' },
+            'ק': { word: 'קוף', emoji: '🐒' }, 'ר': { word: 'רכבת', emoji: '🚂' }, 'ש': { word: 'שמש', emoji: '☀️' },
+            'ת': { word: 'תפוח', emoji: '🍎' }
+        };
+
+        const letters = Object.keys(lettersData);
+        let currentMode = 'learn';
+        let stars = 0;
+        let level = 1;
+        let targetLetter = '';
+        let currentDisplayLetter = 'א';
+        let userName = '';
+        const MAX_STARS = 5;
+
+        // התחלת המשחק לאחר קבלת השם
+        function startGame() {
+            const input = document.getElementById('name-input');
+            userName = input.value.trim() || 'חמודה';
+            document.getElementById('onboarding-overlay').classList.add('hidden');
+            document.getElementById('app-content').classList.remove('hidden');
+            
+            speak(`שלום ${userName}! איזה כיף לשחק איתך. בואי נלמד אותיות!`);
+            init();
+        }
+
+        // אתחול רכיבי ה-UI
+        function init() {
+            // יצירת הכוכבים הריקים
+            const starContainer = document.getElementById('star-container');
+            starContainer.innerHTML = '';
+            for (let i = 0; i < MAX_STARS; i++) {
+                const s = document.createElement('span');
+                s.className = 'star-slot';
+                s.innerText = '⭐';
+                starContainer.appendChild(s);
+            }
+
+            // יצירת כפתורי האותיות
+            const grid = document.getElementById('alphabet-grid');
+            grid.innerHTML = '';
+            letters.forEach(l => {
+                const btn = document.createElement('button');
+                btn.className = 'letter-btn bg-white aspect-square rounded-2xl text-2xl font-black text-gray-700 shadow-[0_6px_0_#cbd5e1] border border-gray-100 flex items-center justify-center';
+                btn.innerText = l;
+                btn.onclick = () => handleInput(l);
+                grid.appendChild(btn);
+            });
+
+            updateDisplay('א');
+            // טעינת קולות ראשונית בדפדפן
+            window.speechSynthesis.getVoices();
+        }
+
+        // שינוי מצב משחק/למידה
+        function setMode(mode) {
+            currentMode = mode;
+            const learnBtn = document.getElementById('btn-learn');
+            const gameBtn = document.getElementById('btn-game');
+            const navButtons = [document.getElementById('prev-btn'), document.getElementById('next-btn')];
+            
+            if (mode === 'learn') {
+                learnBtn.className = 'px-6 py-2 rounded-full font-bold transition-all bg-white text-blue-600 shadow-sm';
+                gameBtn.className = 'px-6 py-2 rounded-full font-bold transition-all text-gray-600';
+                navButtons.forEach(b => b.style.display = 'block');
+                document.getElementById('instruction').innerText = `${userName}, לחצי על אות!`;
+                updateDisplay(currentDisplayLetter);
+                stars = 0;
+                updateStarsUI();
+            } else {
+                gameBtn.className = 'px-6 py-2 rounded-full font-bold transition-all bg-white text-blue-600 shadow-sm';
+                learnBtn.className = 'px-6 py-2 rounded-full font-bold transition-all text-gray-600';
+                navButtons.forEach(b => b.style.display = 'none');
+                nextGameTurn();
+            }
+        }
+
+        // טיפול בלחיצה על אות
+        function handleInput(l) {
+            if (currentMode === 'learn') {
+                currentDisplayLetter = l;
+                updateDisplay(l);
+                speak(`${l}, ${lettersData[l].word}`);
+                celebrateSmall();
+            } else {
+                if (l === targetLetter) {
+                    stars++;
+                    updateStarsUI();
+                    updateDisplay(l); // הצגת האות הנכונה והאיור שלה
+                    
+                    if (stars >= MAX_STARS) {
+                        handleLevelUp();
+                    } else {
+                        showToast(`כל הכבוד ${userName}!`);
+                        // הקראה של הצלחה כולל שם החיה
+                        speak(`נכון מאוד ${userName}! ${l}, ${lettersData[l].word}`);
+                        celebrateSmall();
+                        setTimeout(nextGameTurn, 3500); // השהייה ארוכה לסיפוק מההצלחה
+                    }
+                } else {
+                    speak(`לא ${userName}, זה ${l}. נסי שוב למצוא את ${targetLetter}`);
+                }
+            }
+        }
+
+        // דפדוף בין אותיות
+        function navigateLetter(direction) {
+            let idx = letters.indexOf(currentDisplayLetter);
+            idx = (idx + direction + letters.length) % letters.length;
+            handleInput(letters[idx]);
+        }
+
+        // עדכון תצוגת האות המרכזית
+        function updateDisplay(l) {
+            const letterDiv = document.getElementById('big-letter');
+            const hintDiv = document.getElementById('hint-container');
+            
+            letterDiv.innerText = l;
+            hintDiv.innerText = `${lettersData[l].word} ${lettersData[l].emoji}`;
+            
+            // הפעלת אנימציית קפיצה
+            letterDiv.classList.remove('animate-bounce-short');
+            void letterDiv.offsetWidth; 
+            letterDiv.classList.add('animate-bounce-short');
+        }
+
+        // יצירת שאלה חדשה במצב משחק
+        function nextGameTurn() {
+            targetLetter = letters[Math.floor(Math.random() * letters.length)];
+            document.getElementById('instruction').innerText = `${userName}, איפה האות...`;
+            document.getElementById('big-letter').innerText = "❓";
+            document.getElementById('hint-container').innerText = "";
+            
+            setTimeout(() => {
+                speak(targetLetter);
+            }, 500);
+        }
+
+        // עדכון גרפי של הכוכבים
+        function updateStarsUI() {
+            const slots = document.querySelectorAll('.star-slot');
+            slots.forEach((s, i) => {
+                s.classList.toggle('star-active', i < stars);
+            });
+        }
+
+        // טיפול בעליית שלב
+        function handleLevelUp() {
+            level++;
+            stars = 0;
+            document.getElementById('level-badge').innerText = `שלב ${level}`;
+            speak(`וואו ${userName}! את אלופה אמיתית! עלית לשלב הבא`);
+            
+            // חגיגת קונפטי רצינית
+            const duration = 4 * 1000;
+            const end = Date.now() + duration;
+
+            (function frame() {
+                confetti({ particleCount: 7, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#ff0000', '#ffa500', '#ffff00', '#008000', '#0000ff'] });
+                confetti({ particleCount: 7, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#ff0000', '#ffa500', '#ffff00', '#008000', '#0000ff'] });
+                if (Date.now() < end) requestAnimationFrame(frame);
+            }());
+
+            setTimeout(() => {
+                updateStarsUI();
+                nextGameTurn();
+            }, 4500);
+        }
+
+        // מנוע הקראה קולית בעברית
+        function speak(text) {
+            window.speechSynthesis.cancel(); // ביטול הקראות קודמות כדי למנוע ערבוב
+            
+            const msg = new SpeechSynthesisUtterance(text);
+            const voices = window.speechSynthesis.getVoices();
+            // ניסיון למצוא קול עברי מובנה
+            const hebrewVoice = voices.find(v => v.lang.includes('he') || v.name.includes('Hebrew'));
+            
+            if (hebrewVoice) {
+                msg.voice = hebrewVoice;
+            }
+            
+            msg.lang = 'he-IL';
+            msg.rate = 0.7; // קצב איטי וברור שמתאים לילדים
+            msg.pitch = 1.1; // טון מעט גבוה וידידותי יותר
+            window.speechSynthesis.speak(msg);
+        }
+
+        // חגיגת קונפטי קטנה
+        function celebrateSmall() {
+            confetti({
+                particleCount: 40,
+                spread: 60,
+                origin: { y: 0.7 },
+                colors: ['#FF6B6B', '#4ECDC4', '#FFE66D']
+            });
+        }
+
+        // הצגת הודעת טקסט קצרה
+        function showToast(text) {
+            const t = document.getElementById('toast');
+            t.innerText = text;
+            t.style.opacity = "1";
+            setTimeout(() => t.style.opacity = "0", 2500);
+        }
+    </script>
+</body>
+</html>
